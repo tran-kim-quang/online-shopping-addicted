@@ -2270,6 +2270,17 @@
             "title": "Product Id",
             "type": "string"
           },
+          "rerank_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Score"
+          },
           "score": {
             "title": "Score",
             "type": "number"

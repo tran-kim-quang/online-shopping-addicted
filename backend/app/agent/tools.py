@@ -8,7 +8,7 @@ import json
 import logging
 import uuid
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,7 +25,8 @@ from app.core.config import Settings, get_settings
 from app.crawl.errors import UnsupportedPlatformError, UnsupportedURLError
 from app.db.models import LLMProfile, Product, Review, ReviewSummary, Shop, Source
 from app.ingest.embedding import Embedder
-from app.ingest.search import hybrid_search
+from app.ingest.rerank import Reranker
+from app.ingest.search import SearchHit, hybrid_search
 from app.ingest.sentiment import review_content_hash
 from app.jobs.events import JobEvents
 from app.jobs.queue import JobQueue
@@ -79,6 +80,7 @@ class AgentContext:
     profile: LLMProfile | None = None
     settings: Settings = field(default_factory=get_settings)
     citations: CitationRegistry = field(default_factory=CitationRegistry)
+    reranker: Reranker | None = None
     job_events: JobEvents | None = None
     job_queue: JobQueue | None = None
     url_resolver: DNSResolver | None = None
@@ -285,7 +287,11 @@ class SearchProductDocsArgs(BaseModel):
     query: str = Field(
         min_length=1,
         max_length=500,
-        description="Search query about usage, ingredients, target audience, or specs.",
+        description=(
+            "Short keyword query (with synonyms) about usage, ingredients, target audience, "
+            "specs, weight, size, material. Also used to find customer reviews about that same "
+            "feature."
+        ),
     )
     product_id: str | None = Field(
         default=None,
@@ -294,6 +300,11 @@ class SearchProductDocsArgs(BaseModel):
         description="Optional product ref ('P1'), UUID, or external_id to restrict search.",
     )
     limit: int = Field(default=6, ge=1, le=20)
+    include_reviews: bool = Field(
+        default=True,
+        description="Also return customer reviews mentioning the same feature.",
+    )
+    review_limit: int = Field(default=4, ge=0, le=10)
 
 
 class SearchReviewsArgs(BaseModel):
@@ -603,9 +614,15 @@ async def _run_search_product_docs(ctx: AgentContext, args: SearchProductDocsArg
     else:
         target_pids = list(ctx.product_ids)
 
-    if not target_pids:
-        return ToolResult(ok=True, data={"query": args.query, "items": []}, result_count=0)
+    want_reviews = args.include_reviews and args.review_limit > 0
 
+    if not target_pids:
+        empty_data: dict[str, Any] = {"query": args.query, "items": []}
+        if want_reviews:
+            empty_data["reviews"] = []
+        return ToolResult(ok=True, data=empty_data, result_count=0)
+
+    reviews: list[dict[str, Any]] = []
     async with ctx.session_factory() as session:
         hits = await hybrid_search(
             session,
@@ -614,7 +631,27 @@ async def _run_search_product_docs(ctx: AgentContext, args: SearchProductDocsArg
             source_types=["description", "specs", "meta"],
             k=args.limit,
             embedder=ctx.embedder,
+            reranker=ctx.reranker,
         )
+        if want_reviews:
+            try:
+                review_hits = await hybrid_search(
+                    session,
+                    args.query,
+                    product_ids=target_pids,
+                    source_types=["review"],
+                    k=args.review_limit,
+                    embedder=ctx.embedder,
+                    reranker=ctx.reranker,
+                )
+                reviews = await _review_items_from_hits(ctx, session, review_hits)
+            except Exception as exc:
+                logger.warning(
+                    "Review search in search_product_docs failed for query %r: %s",
+                    args.query,
+                    exc,
+                )
+                reviews = []
 
     items: list[dict[str, Any]] = []
     for hit in hits:
@@ -623,22 +660,27 @@ async def _run_search_product_docs(ctx: AgentContext, args: SearchProductDocsArg
             continue
         p_ref = ctx.citations.register_product(prod)
         d_ref = ctx.citations.register_doc(hit.chunk_id, prod, snippet=hit.text)
-        items.append(
-            {
-                "ref": d_ref,
-                "product_ref": p_ref,
-                "product_title": prod.title,
-                "source_type": hit.source_type,
-                "score": hit.score,
-                "similarity": hit.similarity,
-                "text": wrap_untrusted(hit.text),
-            }
-        )
+        item: dict[str, Any] = {
+            "ref": d_ref,
+            "product_ref": p_ref,
+            "product_title": prod.title,
+            "source_type": hit.source_type,
+            "score": hit.score,
+            "similarity": hit.similarity,
+            "text": wrap_untrusted(hit.text),
+        }
+        if hit.rerank_score is not None:
+            item["rerank_score"] = hit.rerank_score
+        items.append(item)
+
+    data: dict[str, Any] = {"query": args.query, "items": items}
+    if want_reviews:
+        data["reviews"] = reviews
 
     return ToolResult(
         ok=True,
-        data={"query": args.query, "items": items},
-        result_count=len(items),
+        data=data,
+        result_count=len(items) + len(reviews),
     )
 
 
@@ -654,6 +696,7 @@ def _format_review_item(
     *,
     score: float | None = None,
     similarity: float | None = None,
+    rerank_score: float | None = None,
 ) -> dict[str, Any]:
     title_part = (review.title or "").strip()
     content_part = (review.content or "").strip()
@@ -689,7 +732,66 @@ def _format_review_item(
         item["score"] = score
     if similarity is not None:
         item["similarity"] = similarity
+    if rerank_score is not None:
+        item["rerank_score"] = rerank_score
     return item
+
+
+async def _review_items_from_hits(
+    ctx: AgentContext,
+    session: AsyncSession,
+    hits: Sequence[SearchHit],
+) -> list[dict[str, Any]]:
+    if not hits:
+        return []
+    hit_ext_ids = list({h.source_ref for h in hits if h.source_ref})
+    hit_pids = list({h.product_id for h in hits})
+    if not hit_ext_ids or not hit_pids:
+        return []
+    rev_rows = list(
+        (
+            await session.execute(
+                select(Review).where(
+                    Review.product_id.in_(hit_pids),
+                    Review.external_id.in_(hit_ext_ids),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    rev_map = {(r.product_id, r.external_id): r for r in rev_rows}
+    matched_pairs: list[tuple[SearchHit, Product, Review]] = []
+    for hit in hits:
+        prod = ctx.products_by_id.get(hit.product_id)
+        rev = rev_map.get((hit.product_id, hit.source_ref))
+        if prod is None or rev is None:
+            continue
+        matched_pairs.append((hit, prod, rev))
+    # Break equal search-score ties using quality_score descending.
+    matched_pairs.sort(
+        key=lambda pair: (
+            -(float(pair[0].rerank_score) if pair[0].rerank_score is not None else 0.0),
+            -round(float(pair[0].score), 8),
+            -(
+                float(pair[2].quality_score)
+                if getattr(pair[2], "quality_score", None) is not None
+                else -1.0
+            ),
+            str(pair[2].id),
+        )
+    )
+    return [
+        _format_review_item(
+            ctx,
+            rev,
+            prod,
+            score=hit.score,
+            similarity=hit.similarity,
+            rerank_score=hit.rerank_score,
+        )
+        for hit, prod, rev in matched_pairs
+    ]
 
 
 async def _run_search_reviews(ctx: AgentContext, args: SearchReviewsArgs) -> ToolResult:
@@ -724,52 +826,9 @@ async def _run_search_reviews(ctx: AgentContext, args: SearchReviewsArgs) -> Too
                 max_rating=args.max_rating,
                 k=args.limit,
                 embedder=ctx.embedder,
+                reranker=ctx.reranker,
             )
-            if hits:
-                hit_ext_ids = list({h.source_ref for h in hits if h.source_ref})
-                hit_pids = list({h.product_id for h in hits})
-                rev_rows = list(
-                    (
-                        await session.execute(
-                            select(Review).where(
-                                Review.product_id.in_(hit_pids),
-                                Review.external_id.in_(hit_ext_ids),
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                rev_map = {(r.product_id, r.external_id): r for r in rev_rows}
-                matched_pairs: list[tuple[Any, Product, Review]] = []
-                for hit in hits:
-                    prod = ctx.products_by_id.get(hit.product_id)
-                    rev = rev_map.get((hit.product_id, hit.source_ref))
-                    if prod is None or rev is None:
-                        continue
-                    matched_pairs.append((hit, prod, rev))
-                # Break equal search-score ties using quality_score descending.
-                matched_pairs.sort(
-                    key=lambda pair: (
-                        -round(float(pair[0].score), 8),
-                        -(
-                            float(pair[2].quality_score)
-                            if getattr(pair[2], "quality_score", None) is not None
-                            else -1.0
-                        ),
-                        str(pair[2].id),
-                    )
-                )
-                for hit, prod, rev in matched_pairs:
-                    items.append(
-                        _format_review_item(
-                            ctx,
-                            rev,
-                            prod,
-                            score=hit.score,
-                            similarity=hit.similarity,
-                        )
-                    )
+            items = await _review_items_from_hits(ctx, session, hits)
         else:
             clauses: list[Any] = [Review.product_id.in_(target_pids)]
             if args.sentiment is not None:
@@ -1205,7 +1264,9 @@ def build_agent_tools() -> dict[str, AgentTool]:
                 "Lấy thông tin chi tiết ngắn gọn của 1 sản phẩm trong phạm vi: tên, thương hiệu, "
                 "danh mục, giá, giá gốc, % giảm giá, số bán, điểm đánh giá, số lượng đánh giá "
                 "tích cực/tiêu cực/trung tính, mô tả ngắn, thông số chính, link và thời điểm "
-                "crawl. Không trả mô tả dài (dùng search_product_docs cho công dụng/cách dùng)."
+                "crawl. Không trả mô tả dài (dùng search_product_docs cho công dụng/cách dùng). "
+                "Với câu hỏi về đặc điểm/thông số cụ thể, luôn gọi kèm search_product_docs "
+                "trong cùng lượt."
             ),
             args_model=GetProductArgs,
             handler=_run_get_product,
@@ -1226,7 +1287,9 @@ def build_agent_tools() -> dict[str, AgentTool]:
             description=(
                 "Tìm kiếm ngữ nghĩa + từ khóa trên mô tả dài, thông số kỹ thuật và metadata "
                 "sản phẩm. Dùng để trả lời sản phẩm là gì, công dụng, thành phần, đối tượng "
-                "sử dụng, hướng dẫn sử dụng, bảo quản."
+                "sử dụng, hướng dẫn sử dụng, bảo quản, trọng lượng, kích thước, chất liệu, "
+                "thông số kỹ thuật. Trả kèm tối đa `review_limit` đánh giá người mua liên quan "
+                "cùng đặc điểm (`include_reviews`)."
             ),
             args_model=SearchProductDocsArgs,
             handler=_run_search_product_docs,
@@ -1236,7 +1299,8 @@ def build_agent_tools() -> dict[str, AgentTool]:
             description=(
                 "Tìm kiếm hoặc liệt kê các đánh giá khách hàng (có thể lọc theo sentiment "
                 "positive/neutral/negative và khoảng sao min_rating/max_rating). Dùng để kiểm "
-                "tra phản hồi về khía cạnh cụ thể (giao hàng, đóng gói, chất lượng...)."
+                "tra phản hồi về khía cạnh cụ thể (giao hàng, đóng gói, chất lượng...). "
+                "Dùng khi cần lọc theo sentiment/sao hoặc xem nhiều đánh giá hơn."
             ),
             args_model=SearchReviewsArgs,
             handler=_run_search_reviews,

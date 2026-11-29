@@ -34,6 +34,7 @@ from app.api.deps import (
     get_job_events,
     get_job_queue,
     get_registry,
+    get_reranker_override,
     get_secret_box,
     get_session,
     get_session_factory,
@@ -48,6 +49,7 @@ from app.core.system_usage import SystemUsage
 from app.db.models import ChatMessage, ChatSession, LLMProfile, Source
 from app.ingest.embedding import Embedder, get_embedder
 from app.ingest.pipeline import resolve_source_scope
+from app.ingest.rerank import Reranker, get_reranker
 from app.jobs.events import JobEvents
 from app.jobs.queue import JobQueue
 from app.llm.profile_config import build_llm_config
@@ -250,6 +252,7 @@ async def chat_stream_endpoint(
     job_queue: JobQueue = Depends(get_job_queue),  # noqa: B008
     resolver: DNSResolver | None = Depends(get_url_resolver),  # noqa: B008
     embedder_override: Embedder | None = Depends(get_embedder_override),  # noqa: B008
+    reranker_override: Reranker | None = Depends(get_reranker_override),  # noqa: B008
 ) -> StreamingResponse | JSONResponse:
     """Run one QA Agent turn and stream SSE events (session, tools, tokens, citations, done)."""
     now = datetime.now(UTC)
@@ -340,6 +343,7 @@ async def chat_stream_endpoint(
         if embedder_override is not None
         else get_embedder(settings, profile=profile, llm_client=llm_client)
     )
+    active_reranker = reranker_override if reranker_override is not None else get_reranker(settings)
 
     # Charge the shared-key chat quota only once the turn is ready to run, so setup
     # failures above never cost the user a turn.
@@ -400,6 +404,7 @@ async def chat_stream_endpoint(
         llm_client=llm_client,
         profile=profile,
         settings=settings,
+        reranker=active_reranker,
         job_events=job_events,
         job_queue=job_queue,
         url_resolver=resolver,

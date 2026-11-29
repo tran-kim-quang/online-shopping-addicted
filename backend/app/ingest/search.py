@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Sequence
 from typing import Any
@@ -14,9 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.db.models import Chunk, Review
 from app.ingest.embedding import Embedder, NullEmbedder
+from app.ingest.query_terms import build_or_tsquery_text, extract_terms
+from app.ingest.rerank import NullReranker, Reranker
+
+logger = logging.getLogger(__name__)
 
 RRF_K = 60
-DEFAULT_MIN_COSINE_SIMILARITY = 0.6
+DEFAULT_MIN_COSINE_SIMILARITY = 0.45
 
 
 class SearchHit(BaseModel):
@@ -31,6 +36,7 @@ class SearchHit(BaseModel):
     fts_rank: int | None = None
     vector_rank: int | None = None
     similarity: float | None = None
+    rerank_score: float | None = None
 
 
 def _resolve_min_similarity(min_similarity: float | None) -> float:
@@ -87,17 +93,22 @@ async def hybrid_search(
     min_similarity: float | None = None,
     k: int = 8,
     embedder: Embedder | None = None,
+    reranker: Reranker | None = None,
 ) -> list[SearchHit]:
     """Run hybrid full-text + vector cosine search and merge ranks with RRF (``1/(60+rank)``).
 
-    - Full-text uses ``websearch_to_tsquery('simple', f_unaccent(query))`` ranked by ``ts_rank_cd``.
+    - Full-text extracts content terms, builds an OR + adjacent 2-word phrase
+      ``to_tsquery('simple', f_unaccent(...))`` (falling back to
+      ``websearch_to_tsquery`` when all tokens are stopwords), ranked by ``ts_rank_cd``.
     - Vector search casts ``embedding::vector(<dim>)`` to match partial HNSW expression indexes
       and applies ``distance <= 1 - min_similarity`` in SQL when ``min_similarity > 0``.
       Pass ``min_similarity=0`` to disable the cosine threshold; ``None`` uses
-      ``Settings.SEARCH_MIN_COSINE_SIMILARITY`` (default 0.6).
+      ``Settings.SEARCH_MIN_COSINE_SIMILARITY`` (default 0.45).
     - Optional ``review_sentiments`` / ``min_rating`` / ``max_rating`` join ``reviews`` in SQL
       so review filtering happens before candidate truncation.
     - When ``embedder`` is ``None`` or :class:`NullEmbedder`, falls back cleanly to full-text only.
+    - Optional ``reranker`` (when active and ``len(ranked) > 1``) rescores the top
+      ``max(k, Settings.RERANK_TOP_N)`` RRF candidates, falling back to RRF order on error.
     - Returns ``[]`` for empty queries or empty scope filters.
     """
     cleaned = query.strip()
@@ -143,7 +154,12 @@ async def hybrid_search(
         ).where(*review_filters)
 
     # 1. Full-text search branch.
-    tsq = func.websearch_to_tsquery("simple", func.f_unaccent(cleaned))
+    terms = extract_terms(cleaned)
+    tsq_text = build_or_tsquery_text(terms)
+    if tsq_text is not None:
+        tsq = func.to_tsquery("simple", func.f_unaccent(tsq_text))
+    else:
+        tsq = func.websearch_to_tsquery("simple", func.f_unaccent(cleaned))
     fts_stmt = (
         select(
             Chunk.id,
@@ -250,6 +266,31 @@ async def hybrid_search(
         ),
     )
 
+    if reranker is not None and not isinstance(reranker, NullReranker) and len(ranked) > 1:
+        try:
+            top_n = int(get_settings().RERANK_TOP_N)
+        except Exception:
+            top_n = 12
+        pool_size = max(k, top_n)
+        pool = ranked[:pool_size]
+        try:
+            scores = await reranker.score(cleaned, [item["text"] for item in pool])
+            if len(scores) != len(pool):
+                raise ValueError(
+                    f"Reranker returned {len(scores)} scores for {len(pool)} candidates."
+                )
+            for idx, (item, r_score) in enumerate(zip(pool, scores, strict=True)):
+                item["rerank_score"] = float(r_score)
+                item["_rrf_idx"] = idx
+            pool.sort(key=lambda item: (-item["rerank_score"], item["_rrf_idx"]))
+            ranked = pool + ranked[pool_size:]
+        except Exception as exc:
+            logger.warning(
+                "Reranker '%s' failed; keeping RRF order: %s",
+                getattr(reranker, "name", type(reranker).__name__),
+                exc,
+            )
+
     return [
         SearchHit(
             chunk_id=item["chunk_id"],
@@ -261,6 +302,7 @@ async def hybrid_search(
             fts_rank=item["fts_rank"],
             vector_rank=item["vector_rank"],
             similarity=item["similarity"],
+            rerank_score=item.get("rerank_score"),
         )
         for item in ranked[:k]
     ]
