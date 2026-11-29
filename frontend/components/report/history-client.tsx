@@ -35,6 +35,7 @@ import {
   formatDateTime,
   formatNumber,
   formatRelativeTime,
+  toNfc,
 } from "@/lib/format";
 import { translateUnknownError } from "@/lib/error-messages";
 
@@ -239,7 +240,7 @@ export function HistoryClient() {
                           />
                           <div className="min-w-0">
                             <div className="truncate font-medium text-foreground">
-                              {item.display_name}
+                              {toNfc(item.display_name)}
                             </div>
                             <div className="truncate font-mono text-[11px] text-muted-foreground">
                               {item.url}

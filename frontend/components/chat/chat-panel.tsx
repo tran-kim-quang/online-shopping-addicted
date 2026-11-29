@@ -62,7 +62,7 @@ import {
 import { isApiError } from "@/lib/api/errors";
 import { streamChat, type ChatSseEvent } from "@/lib/api/sse";
 import { normalizeCitations, type CitationItem } from "@/lib/citations";
-import { formatRelativeTime, formatShortDateTime } from "@/lib/format";
+import { formatRelativeTime, formatShortDateTime, toNfc } from "@/lib/format";
 import {
   selfConfigureHref,
   translateErrorCode,
@@ -605,7 +605,7 @@ export function ChatPanel({
                         className="flex-1 flex-col items-start gap-0.5 truncate focus:bg-transparent"
                       >
                         <span className="w-full truncate text-xs font-medium text-foreground">
-                          {sess.title || t("untitledSession")}
+                          {toNfc(sess.title) || t("untitledSession")}
                         </span>
                         <span className="text-[11px] text-muted-foreground">
                           {formatRelativeTime(sess.updated_at, locale)}
@@ -716,7 +716,7 @@ export function ChatPanel({
                 {msg.role === "user" ? (
                   <div className="max-w-[88%] rounded-[10px] bg-primary px-3.5 py-2 text-sm text-primary-foreground">
                     <p className="whitespace-pre-wrap break-words">
-                      {msg.content}
+                      {toNfc(msg.content)}
                     </p>
                   </div>
                 ) : (

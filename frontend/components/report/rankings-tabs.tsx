@@ -10,6 +10,7 @@ import {
   formatNumber,
   formatPercent,
   formatRating,
+  toNfc,
 } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -141,11 +142,11 @@ export function RankingsTabs({
                             onClick={() => onSelectProduct(item.product_id)}
                             className="truncate text-left text-foreground transition-colors hover:text-primary hover:underline"
                           >
-                            {item.title}
+                            {toNfc(item.title)}
                           </button>
                         ) : (
                           <span className="truncate text-foreground">
-                            {item.title}
+                            {toNfc(item.title)}
                           </span>
                         )}
                       </div>

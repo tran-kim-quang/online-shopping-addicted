@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 import { ExternalLink, LocateFixed } from "lucide-react";
 import type { CitationItem } from "@/lib/citations";
+import { toNfc } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +38,7 @@ export function CitationChip({
           <button
             type="button"
             onClick={handleClick}
-            aria-label={`${citation.ref}: ${citation.title}`}
+            aria-label={`${citation.ref}: ${toNfc(citation.title)}`}
             className="mx-0.5 inline-flex h-5 items-center rounded-[5px] border border-primary/35 bg-primary/10 px-1.5 align-baseline font-mono text-[11px] font-semibold text-primary transition-colors duration-150 hover:bg-primary/20"
           />
         }
@@ -66,12 +67,12 @@ export function CitationChip({
         </div>
 
         <p className="line-clamp-2 text-xs font-semibold text-foreground">
-          {citation.title}
+          {toNfc(citation.title)}
         </p>
 
         {citation.snippet && (
           <p className="line-clamp-4 rounded-md bg-muted/60 p-2 text-xs leading-relaxed text-muted-foreground">
-            {citation.snippet}
+            {toNfc(citation.snippet)}
           </p>
         )}
 

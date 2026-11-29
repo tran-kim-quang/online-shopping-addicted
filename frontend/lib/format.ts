@@ -1,5 +1,10 @@
 import type { AppLocale } from "@/i18n/routing";
 
+/** Compose crawled text for display, including values stored before ingest normalization. */
+export function toNfc(value: string | null | undefined): string {
+  return (value ?? "").normalize("NFC");
+}
+
 const EMPTY_VALUE = "—";
 
 function toIntlLocale(locale: AppLocale | string): string {

@@ -19,6 +19,7 @@ import {
   formatNumber,
   formatPercent,
   formatRating,
+  toNfc,
 } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,16 +79,16 @@ export function ProductsTable({
   );
 
   const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = toNfc(query).trim().toLowerCase();
     return products.filter((row) => {
       if (filterIdSet && !filterIdSet.has(row.product_id)) {
         return false;
       }
       if (!q) return true;
       return (
-        row.title.toLowerCase().includes(q) ||
-        (row.brand ?? "").toLowerCase().includes(q) ||
-        (row.category ?? "").toLowerCase().includes(q)
+        toNfc(row.title).toLowerCase().includes(q) ||
+        toNfc(row.brand).toLowerCase().includes(q) ||
+        toNfc(row.category).toLowerCase().includes(q)
       );
     });
   }, [products, filterIdSet, query]);
@@ -283,7 +284,7 @@ export function ProductsTable({
                             rel="noopener noreferrer"
                             className="line-clamp-2 font-medium text-foreground transition-colors hover:text-primary hover:underline"
                           >
-                            {row.title}
+                            {toNfc(row.title)}
                           </a>
                           <a
                             href={row.url}
@@ -299,7 +300,7 @@ export function ProductsTable({
                           </a>
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          {row.brand && <span>{row.brand}</span>}
+                          {row.brand && <span>{toNfc(row.brand)}</span>}
                           {isHighlighted && (
                             <Badge
                               variant="outline"

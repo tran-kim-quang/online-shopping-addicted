@@ -45,6 +45,7 @@ import {
   formatDateTime,
   formatNumber,
   formatRelativeTime,
+  toNfc,
 } from "@/lib/format";
 import { validateEcommerceUrl } from "@/lib/url-validation";
 import {
@@ -470,7 +471,7 @@ export function HomeClient() {
                         className="border-success/30 bg-card text-success"
                       >
                         <Check className="size-3" aria-hidden="true" />
-                        <span>{item.display_name}</span>
+                        <span>{toNfc(item.display_name)}</span>
                       </Badge>
                     ) : (
                       <Badge
@@ -478,7 +479,7 @@ export function HomeClient() {
                         variant="outline"
                         className="border-border bg-muted/60 text-muted-foreground"
                       >
-                        {item.display_name} · {t("comingSoon")}
+                        {toNfc(item.display_name)} · {t("comingSoon")}
                       </Badge>
                     )
                   )
@@ -592,7 +593,7 @@ export function HomeClient() {
                               aria-hidden="true"
                             />
                             <span className="line-clamp-2 text-sm font-semibold text-foreground group-hover:text-primary">
-                              {item.display_name}
+                              {toNfc(item.display_name)}
                             </span>
                           </div>
                           <Badge

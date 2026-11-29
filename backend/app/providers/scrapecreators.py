@@ -13,6 +13,7 @@ import httpx
 
 from app.core.errors import sanitize_error_message
 from app.crawl.errors import ProviderError
+from app.crawl.parsing import to_nfc
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +171,7 @@ def _parse_video_item(raw_item: Any) -> TikTokVideo | None:
 
     author = info.get("author") if isinstance(info.get("author"), dict) else {}
     author_id = str(author.get("unique_id") or "").strip()
-    author_name = str(author.get("nickname") or author_id or "").strip()
+    author_name = to_nfc(str(author.get("nickname") or author_id or "").strip())
 
     stats = info.get("statistics") if isinstance(info.get("statistics"), dict) else {}
     plays = _to_int(stats.get("play_count"), default=0) or 0
@@ -196,7 +197,7 @@ def _parse_video_item(raw_item: Any) -> TikTokVideo | None:
         for entry in text_extra:
             if not isinstance(entry, dict):
                 continue
-            tag = str(entry.get("hashtag_name") or "").strip()
+            tag = to_nfc(str(entry.get("hashtag_name") or "").strip())
             if tag:
                 hashtags.append(tag)
 
@@ -205,7 +206,7 @@ def _parse_video_item(raw_item: Any) -> TikTokVideo | None:
 
     is_ad = _to_bool(info.get("is_ad"), False) or _to_bool(info.get("is_paid_partnership"), False)
 
-    desc = str(info.get("desc") or "").strip()
+    desc = to_nfc(str(info.get("desc") or "").strip())
 
     return TikTokVideo(
         id=video_id,
@@ -239,7 +240,7 @@ def _parse_comment_item(raw_comment: Any) -> TikTokComment | None:
     if created_at is None:
         return None
 
-    text = str(raw_comment.get("text") or "").strip()
+    text = to_nfc(str(raw_comment.get("text") or "").strip())
     likes = _to_int(raw_comment.get("digg_count"), default=0) or 0
 
     return TikTokComment(

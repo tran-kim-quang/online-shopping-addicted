@@ -72,6 +72,7 @@ import {
   formatDateTime,
   formatNumber,
   formatRelativeTime,
+  toNfc,
 } from "@/lib/format";
 import { estimateLlmRequests } from "@/lib/stages";
 import {
@@ -425,7 +426,7 @@ export function SourcePageClient({ sourceId }: { sourceId: string }) {
           </div>
           <IngestProgressPanel
             jobId={trackedJobId}
-            targetLabel={source.display_name}
+            targetLabel={toNfc(source.display_name)}
             onComplete={(newSourceId) => {
               setActiveJobId(null);
               void queryClient.invalidateQueries({ queryKey: ["sources"] });
@@ -539,7 +540,7 @@ export function SourcePageClient({ sourceId }: { sourceId: string }) {
           <IngestProgressPanel
             mode="analyze"
             jobId={activeAnalyzeJob.jobId}
-            targetLabel={source.display_name}
+            targetLabel={toNfc(source.display_name)}
             onJobComplete={handleAnalyzeComplete}
             onStopWatching={() => setActiveAnalyzeJob(null)}
             onRetry={() => void startLlmAnalysis()}
@@ -708,7 +709,7 @@ export function SourcePageClient({ sourceId }: { sourceId: string }) {
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words text-xl font-bold tracking-tight text-[var(--heading)] sm:text-2xl">
-              {source.display_name}
+              {toNfc(source.display_name)}
             </h1>
             {source.platform && (
               <Badge variant="outline">

@@ -77,6 +77,7 @@ import {
   formatCompactNumber,
   formatNumber,
   formatShortDateTime,
+  toNfc,
 } from "@/lib/format";
 
 const TREND_HISTORY_QUERY_KEY = ["trend-searches"] as const;
@@ -125,7 +126,7 @@ function BrandCard({
                 #{rank}
               </span>
               <h3 className="text-base font-semibold break-words text-[var(--heading)]">
-                {brand.name}
+                {toNfc(brand.name)}
               </h3>
               {highAdShare && (
                 <Badge
@@ -175,7 +176,9 @@ function BrandCard({
 
             {(brand.models ?? []).length > 0 && (
               <p className="text-xs text-muted-foreground">
-                {t("models", { models: (brand.models ?? []).join(", ") })}
+                {t("models", {
+                  models: toNfc((brand.models ?? []).join(", ")),
+                })}
               </p>
             )}
           </div>
@@ -304,9 +307,7 @@ function BrandCard({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                   >
-                    <span>
-                      @{ev.author_id || t("unknownAuthor")}
-                    </span>
+                    <span>@{toNfc(ev.author_id) || t("unknownAuthor")}</span>
                     <ExternalLink className="size-3 shrink-0" />
                   </a>
                   <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -318,7 +319,7 @@ function BrandCard({
                 </div>
                 {ev.desc && (
                   <p className="line-clamp-2 break-words text-muted-foreground">
-                    {ev.desc}
+                    {toNfc(ev.desc)}
                   </p>
                 )}
               </div>
@@ -406,7 +407,7 @@ function CandidatesAccordion({
                   </TableCell>
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-1.5">
-                      <span>{cand.name}</span>
+                      <span>{toNfc(cand.name)}</span>
                       {cand.kind === "product" && (
                         <Badge
                           variant="outline"
@@ -418,7 +419,7 @@ function CandidatesAccordion({
                     </div>
                     {(cand.models ?? []).length > 0 && (
                       <p className="mt-0.5 text-[11px] font-normal text-muted-foreground">
-                        {(cand.models ?? []).join(", ")}
+                        {toNfc((cand.models ?? []).join(", "))}
                       </p>
                     )}
                   </TableCell>

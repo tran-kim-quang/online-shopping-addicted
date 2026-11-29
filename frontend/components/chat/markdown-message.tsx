@@ -3,6 +3,7 @@
 import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toNfc } from "@/lib/format";
 import { splitCitationMarkers, type CitationItem } from "@/lib/citations";
 import { CitationChip } from "@/components/chat/citation-chip";
 
@@ -165,7 +166,7 @@ export const MarkdownMessage = React.memo(function MarkdownMessage({
           ),
         }}
       >
-        {content}
+        {toNfc(content)}
       </ReactMarkdown>
     </div>
   );

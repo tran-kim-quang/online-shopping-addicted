@@ -11,6 +11,7 @@ import {
   formatNumber,
   formatPercent,
   formatRating,
+  toNfc,
 } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +58,7 @@ export function ProductDetailCard({
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={imageUrl}
-                alt={product.title}
+                alt={toNfc(product.title)}
                 onError={() => setImgError(true)}
                 className="size-full object-cover"
               />
@@ -72,7 +73,7 @@ export function ProductDetailCard({
           <div className="min-w-0 flex-1 space-y-3">
             <div>
               <h3 className="text-base font-semibold text-foreground">
-                {product.title}
+                {toNfc(product.title)}
               </h3>
               <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5 font-mono tabular-nums">
                 <span className="text-xl font-bold text-primary">
@@ -107,7 +108,7 @@ export function ProductDetailCard({
                     {t("brand")}
                   </dt>
                   <dd className="font-medium text-foreground">
-                    {product.brand}
+                    {toNfc(product.brand)}
                   </dd>
                 </div>
               )}
@@ -117,7 +118,7 @@ export function ProductDetailCard({
                     {t("category")}
                   </dt>
                   <dd className="font-medium text-foreground">
-                    {product.category}
+                    {toNfc(product.category)}
                   </dd>
                 </div>
               )}
@@ -183,7 +184,7 @@ export function ProductDetailCard({
               </div>
               <p className="text-sm leading-relaxed text-foreground">
                 {product.short_description?.trim()
-                  ? product.short_description
+                  ? toNfc(product.short_description)
                   : t("noDescription")}
               </p>
             </div>

@@ -3,7 +3,23 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from html.parser import HTMLParser
+from typing import overload
+
+
+@overload
+def to_nfc(value: str) -> str: ...
+
+
+@overload
+def to_nfc(value: None) -> None: ...
+
+
+def to_nfc(value: str | None) -> str | None:
+    """Compose Unicode display text without changing whitespace or missing values."""
+    return unicodedata.normalize("NFC", value) if value is not None else None
+
 
 _IGNORED_TAGS = frozenset({"script", "style", "noscript", "template"})
 _BLOCK_TAGS = frozenset(
@@ -137,7 +153,7 @@ def html_to_text(html: str | None) -> str:
     parser = _HTMLTextExtractor()
     parser.feed(html)
     parser.close()
-    return parser.get_text()
+    return to_nfc(parser.get_text())
 
 
 def parse_vn_count(value: str | int | float | None) -> int | None:

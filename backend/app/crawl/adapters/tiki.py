@@ -9,7 +9,7 @@ from typing import Any
 from app.crawl.adapters.base import PlatformAdapter
 from app.crawl.errors import NotFoundError, UnsupportedURLError
 from app.crawl.http import CrawlHttp
-from app.crawl.parsing import html_to_text, parse_vn_count
+from app.crawl.parsing import html_to_text, parse_vn_count, to_nfc
 from app.crawl.types import ParsedURL, ProductData, ReviewData, ShopData
 
 _TIKI_BASE = "https://tiki.vn"
@@ -76,12 +76,12 @@ def _extract_sold(data: dict[str, Any]) -> tuple[int | None, str | None]:
         raw_val = qs.get("value")
         raw_text = qs.get("text")
         if isinstance(raw_text, str) and raw_text.strip():
-            sold_text = raw_text.strip()
+            sold_text = to_nfc(raw_text.strip())
         sold_count = _to_int(raw_val)
     elif isinstance(qs, (int, float)) and not isinstance(qs, bool):
         sold_count = int(qs)
     elif isinstance(qs, str) and qs.strip():
-        sold_text = qs.strip()
+        sold_text = to_nfc(qs.strip())
 
     if sold_count is None:
         sold_count = _to_int(data.get("all_time_quantity_sold"))
@@ -102,17 +102,17 @@ def _extract_category(data: dict[str, Any]) -> str | None:
             cat_id = crumb.get("category_id")
             name = crumb.get("name")
             if cat_id and isinstance(name, str) and name.strip():
-                return name.strip()
+                return to_nfc(name.strip())
 
     categories = data.get("categories")
     if isinstance(categories, dict):
         name = categories.get("name")
         if isinstance(name, str) and name.strip():
-            return name.strip()
+            return to_nfc(name.strip())
 
     primary_cat = data.get("primary_category_name")
     if isinstance(primary_cat, str) and primary_cat.strip():
-        return primary_cat.strip()
+        return to_nfc(primary_cat.strip())
 
     return None
 
@@ -122,9 +122,9 @@ def _extract_brand(data: dict[str, Any]) -> str | None:
     if isinstance(brand, dict):
         name = brand.get("name")
         if isinstance(name, str) and name.strip():
-            return name.strip()
+            return to_nfc(name.strip())
     elif isinstance(brand, str) and brand.strip():
-        return brand.strip()
+        return to_nfc(brand.strip())
     return None
 
 
@@ -152,7 +152,7 @@ def _extract_specs(data: dict[str, Any]) -> dict[str, str]:
             clean_val = html_to_text(str(raw_val)) if isinstance(raw_val, str) else str(raw_val)
             clean_val = clean_val.strip()
             if clean_val:
-                specs[raw_key.strip()] = clean_val
+                specs[to_nfc(raw_key.strip())] = to_nfc(clean_val)
     return specs
 
 
@@ -203,7 +203,7 @@ def _extract_shop_from_seller(seller: Any) -> ShopData | None:
     return ShopData(
         platform="tiki",
         external_id=str(seller_id),
-        name=name_str,
+        name=to_nfc(name_str),
         url=url,
         raw=seller,
     )
@@ -235,7 +235,7 @@ def _clean_store_title(raw_name: str | None) -> str | None:
     cleaned = raw_name.strip()
     if " | " in cleaned:
         cleaned = cleaned.split(" | ", 1)[0].strip()
-    return cleaned or None
+    return to_nfc(cleaned) or None
 
 
 class TikiAdapter(PlatformAdapter):
@@ -295,7 +295,7 @@ class TikiAdapter(PlatformAdapter):
             list_price = _to_decimal(data.get("original_price"))
 
         title_raw = data.get("name")
-        title = title_raw.strip() if isinstance(title_raw, str) else ""
+        title = to_nfc(title_raw.strip()) if isinstance(title_raw, str) else ""
 
         return ProductData(
             platform=self.platform,
@@ -366,7 +366,7 @@ class TikiAdapter(PlatformAdapter):
                 if isinstance(created_by, dict):
                     raw_author = created_by.get("full_name") or created_by.get("name")
                     if isinstance(raw_author, str) and raw_author.strip():
-                        author = raw_author.strip()
+                        author = to_nfc(raw_author.strip())
 
                 raw_title = item.get("title")
                 raw_content = item.get("content")
@@ -383,10 +383,10 @@ class TikiAdapter(PlatformAdapter):
                     ReviewData(
                         external_id=ext_id,
                         rating=rating_val if rating_val is not None else 0,
-                        title=raw_title.strip()
+                        title=to_nfc(raw_title.strip())
                         if isinstance(raw_title, str) and raw_title.strip()
                         else None,
-                        content=raw_content.strip()
+                        content=to_nfc(raw_content.strip())
                         if isinstance(raw_content, str) and raw_content.strip()
                         else None,
                         author=author,
@@ -459,7 +459,7 @@ class TikiAdapter(PlatformAdapter):
         return ShopData(
             platform=self.platform,
             external_id=str(seller_id),
-            name=name,
+            name=to_nfc(name),
             url=url,
             rating=rating,
             follower_count=follower_count,
@@ -517,7 +517,7 @@ class TikiAdapter(PlatformAdapter):
                     ProductData(
                         platform=self.platform,
                         external_id=ext_id,
-                        title=(item.get("name") or "").strip(),
+                        title=to_nfc((item.get("name") or "").strip()),
                         url=_build_product_url(item, fallback_url),
                         spid=spid,
                         price=_to_decimal(item.get("price")),

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.crawl.parsing import to_nfc
 from app.crawl.types import ProductData, ReviewData, ShopData
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,7 @@ def _clean_str(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     stripped = value.strip()
-    return stripped or None
+    return to_nfc(stripped) or None
 
 
 def _to_int(value: Any) -> int | None:
@@ -158,7 +159,7 @@ class CliqtomediaShopeeMapper:
                 k = _clean_str(attr.get("name"))
                 v = attr.get("value")
                 if k and v is not None:
-                    v_str = str(v).strip()
+                    v_str = to_nfc(str(v).strip())
                     if v_str:
                         specs[k] = v_str
 
@@ -374,7 +375,7 @@ class ThemineworksReviewsMapper:
             helpful_count = helpful if helpful is not None else 0
 
             tags = [
-                tag.strip()
+                to_nfc(tag.strip())
                 for tag in (row.get("review_tags") or [])
                 if isinstance(tag, str) and tag.strip()
             ]
