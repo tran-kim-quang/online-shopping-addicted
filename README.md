@@ -1,3 +1,12 @@
+# Demo
+**Analyze**
+
+https://github.com/user-attachments/assets/3e88e190-ac54-491f-b00c-fa1c3a440dc4
+
+**Trending search**
+
+https://github.com/user-attachments/assets/eff348d0-bf5a-4150-9ef5-03d85b05d769
+
 # Shop QA
 
 Hệ thống agentic RAG hỏi đáp về shop/sản phẩm e-commerce: dán link (Tiki, Amazon, eBay, Shopee, Lazada…) → crawl → knowledge base → hỏi đáp có trích dẫn nguồn.
