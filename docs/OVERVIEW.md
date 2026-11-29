@@ -33,7 +33,9 @@ Thiết kế dùng **Singleton** cho các tài nguyên dùng chung (Database, Re
 2. **Thu thập + ingest** (job nền) — lấy sản phẩm, shop, review → chuẩn hoá → upsert DB → chia chunk → embed → suy cảm xúc theo số sao. Tiến độ theo từng bước qua `GET /api/jobs/{id}/events` (SSE).
 3. **Báo cáo** — `GET /api/sources/{id}/report`: tổng quan bằng SQL aggregate (không gọi LLM): giá, lượt bán, điểm đánh giá, phân bố sao, xếp hạng sản phẩm, khía cạnh nổi bật, cảnh báo dữ liệu. Xuất CSV sản phẩm/review.
 4. **Phân tích bằng LLM** (tuỳ chọn) — `POST /api/sources/{id}/analyze`: phân tích cảm xúc và khía cạnh từng review bằng LLM của người dùng, tách khỏi việc thu thập.
-5. **Hỏi đáp** — `POST /api/chat` (SSE). Agent dùng các tool trong phạm vi source: tra sản phẩm, truy vấn có điều kiện, tìm kiếm ngữ nghĩa mô tả và review, tóm tắt review. Mọi số liệu lấy từ DB; câu trả lời trích dẫn `[P1]` (sản phẩm), `[R3]` (review), `[D2]` (tài liệu).
+5. **Hỏi đáp** — `POST /api/chat` (SSE). Agent dùng các tool trong phạm vi source: tra sản phẩm, truy vấn có điều kiện, tìm kiếm ngữ nghĩa mô tả và review, tóm tắt review; khi tìm đặc điểm sản phẩm, `search_product_docs` trả kèm các review liên quan đến đúng đặc điểm đó. Mọi số liệu lấy từ DB; câu trả lời trích dẫn `[P1]` (sản phẩm), `[R3]` (review), `[D2]` (tài liệu).
+
+**Tìm kiếm hybrid & reranker tuỳ chọn**: `POST /api/search` và các tool tìm kiếm kết hợp full-text (bỏ từ đệm tiếng Việt/Anh trước khi bỏ dấu, ghép cụm 2 từ liền kề OR với từng từ đơn) và pgvector cosine (ngưỡng mặc định `0.45` qua `SEARCH_MIN_COSINE_SIMILARITY`), hợp nhất bằng RRF. Có thể bật reranker CPU (`RERANK_BACKEND=local`, mặc định tắt `none`), gợi ý `BAAI/bge-reranker-v2-m3` hoặc `Alibaba-NLP/gte-multilingual-reranker-base` (kèm `RERANK_TRUST_REMOTE_CODE=true`), chỉ rerank top `RERANK_TOP_N` (mặc định 12) ứng viên sau RRF, mỗi cặp cắt ở `RERANK_MAX_LENGTH=512` token. Trên CPU reranker thêm vài giây mỗi lượt tìm và ~2 GB RAM, trong khi chất lượng gần như RRF với dữ liệu hiện tại, nên chỉ nên bật khi có GPU hoặc máy mạnh.
 
 ## Sàn thương mại điện tử
 

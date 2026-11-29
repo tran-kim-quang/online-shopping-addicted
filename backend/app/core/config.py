@@ -104,7 +104,12 @@ class Settings(BaseSettings):
     JOB_QUEUED_TIMEOUT_SECONDS: float = 600.0
     JOB_STREAM_MAX_SECONDS: float = 3600.0
 
-    SEARCH_MIN_COSINE_SIMILARITY: float = 0.6
+    SEARCH_MIN_COSINE_SIMILARITY: float = 0.45
+    RERANK_BACKEND: str = "none"
+    RERANK_MODEL_NAME: str = "BAAI/bge-reranker-v2-m3"
+    RERANK_TRUST_REMOTE_CODE: bool = False
+    RERANK_TOP_N: int = Field(default=12, ge=1, le=50)
+    RERANK_MAX_LENGTH: int = Field(default=512, ge=1)
 
     AGENT_MAX_STEPS: int = 8
     AGENT_TOOL_RESULT_MAX_CHARS: int = 6000

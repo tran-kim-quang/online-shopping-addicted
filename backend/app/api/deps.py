@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.core.config import get_settings as _get_settings
 from app.db.database import Database
 from app.ingest.embedding import Embedder
+from app.ingest.rerank import Reranker
 from app.jobs.events import JobEvents
 from app.jobs.queue import JobQueue
 from app.llm.registry import LLMClientRegistry
@@ -75,6 +76,11 @@ def get_job_queue() -> JobQueue:
 
 def get_embedder_override() -> Embedder | None:
     """Optional embedder override for ``POST /api/search`` (used in tests)."""
+    return None
+
+
+def get_reranker_override() -> Reranker | None:
+    """Optional reranker override for ``POST /api/search`` and ``/api/chat`` (tests)."""
     return None
 
 

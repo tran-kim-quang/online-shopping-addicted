@@ -1685,6 +1685,8 @@ export interface components {
              * Format: uuid
              */
             product_id: string;
+            /** Rerank Score */
+            rerank_score?: number | null;
             /** Score */
             score: number;
             /** Similarity */

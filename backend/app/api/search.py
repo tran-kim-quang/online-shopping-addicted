@@ -9,12 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_embedder_override, get_session, get_settings, get_user_id
+from app.api.deps import (
+    get_embedder_override,
+    get_reranker_override,
+    get_session,
+    get_settings,
+    get_user_id,
+)
 from app.api.profile_resolver import resolve_llm_profile
 from app.core.config import Settings
 from app.db.models import LLMProfile, Source
 from app.ingest.embedding import Embedder, get_embedder
 from app.ingest.pipeline import resolve_source_scope
+from app.ingest.rerank import Reranker, get_reranker
 from app.ingest.search import SearchHit, hybrid_search
 
 router = APIRouter(prefix="/api", tags=["search"])
@@ -49,6 +56,7 @@ async def search_chunks(
     session: AsyncSession = Depends(get_session),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
     embedder_override: Embedder | None = Depends(get_embedder_override),  # noqa: B008
+    reranker_override: Reranker | None = Depends(get_reranker_override),  # noqa: B008
 ) -> SearchResponse:
     """Execute hybrid full-text + vector RRF search scoped by source, product, or shop."""
     explicit_pids: list[uuid.UUID] = []
@@ -83,6 +91,8 @@ async def search_chunks(
             profile = await resolve_llm_profile(session, body.llm_profile_id, user_id)
         active_embedder = get_embedder(settings, profile=profile)
 
+    active_reranker = reranker_override if reranker_override is not None else get_reranker(settings)
+
     hits = await hybrid_search(
         session,
         body.query,
@@ -92,5 +102,6 @@ async def search_chunks(
         min_similarity=body.min_similarity,
         k=body.k,
         embedder=active_embedder,
+        reranker=active_reranker,
     )
     return SearchResponse(query=body.query, total=len(hits), hits=hits)
